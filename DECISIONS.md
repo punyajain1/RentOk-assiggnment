@@ -2,64 +2,55 @@
 
 ## What I built
 
-I built a llm gateway that forwards non streaming text chat requests to groq's GPT-OSS model in this each caller have a gateway issued key with its own request allowance. pstgresql stores the keys quota and the token usage and estimated cost for each completed call, callers can check their remaining requests and lifetime spend through `GET /usage`, including from Swagger UI.
+I built a LLM gateway that forwards non streaming text chats to groq's GPT-OSS model. each caller uses a gateway key with its own request allowance, postgresql stores quota state, token usage, and estimated spend also the same service exposes an authenticated usage endpoint, openAPI docs, and a small browser demo.
 
-## Request lifecycle
+[Live demo](https://llm-gateway-15gb.onrender.com/) · [Swagger UI](https://llm-gateway-15gb.onrender.com/docs/) · [CLI walkthrough](README.md#try-it-with-curl)
 
-Client
-  |
-  v
-Gateway (validate API key of gateway, key is stored in db encoded in sha256)
-  |
-  v
-Check usage limits (PostgreSQL)
-  |
-  +---- Limit exceeded ----> Return 429 error
-  |
-  v
-Send request to Groq
-  |
-  v
-Generate response
-  |
-  v
-Save token usage in db for that specific key
-  |
-  v
-Return response to client
+## Architecture and request flow
 
-If Groq fails or times out:
-  |
-  v
-Record failed request
-  |
-  v
-Return HTTP error
+```mermaid
+flowchart TD
+    Client["Caller · curl, Swagger, or demo page"] --> Auth["Express · authenticate gateway key and validate input"]
+    Auth --> Reserve["PostgreSQL transaction 1 · lock key row and reserve one request"]
+    Reserve -->|Quota exhausted| Denied["Return HTTP 429"]
+    Reserve -->|Reservation committed and lock released| groq["Call groq using the server-side provider key"]
+    groq -->|Reply and reported usage| Settle["PostgreSQL transaction 2 · record usage and settle quota"]
+    groq -->|Error or timeout| Failure["PostgreSQL transaction 2 · record failure and settle quota"]
+    Settle --> Success["Return reply, token counts, and estimated cost"]
+    Failure --> Error["Return a clear HTTP error"]
+```
 
-The gateway hashes the caller key to look up its database record after that psses it checks the estimated input size for the input string and then sends it to Groq while also checking if the request is within the quota limit for the key. When Groq replies the gateway records the key ID, model, timestamp, input and output tokens, and estimated cost (estimate cost is calucalted by present of price of per million tokens in env) . `GET /usage` reads the live request balance and total completed calls for the authenticated key.
+1. Authenticate and validate - express hashes the callers API key using SHA-256, verifies it against db, and validates the request. The groq API key stays in the env
+2. Check and reserve quota - a short db transaction checks the available quota and reserves a request slot if the limit is reached it returns 429 without calling groq
+3. Generate response - the gateway forwards the validated request to groq with the configured model and a 512-token output limit no db locks are held during this call
+4. Track & Respond - the gateway records token usage, estimated cost, and request status settles the reservation, and returns the response, users can check their quota and usage through GET /usage.
 
-## Five decisions
+## Four design decisions
 
-### 1. Cap requests and price actual tokens
-I chose request counts because the gateway knows before generation that each accepted call needs one slot. earlier i used token budget version a short prompt was estimated at 280 input tokens when Groq reported 79. I tightened the estimate but eventually switched to the request count as the token was creating a problem for demo as it needs to be fast so setting token limit low was exausting the budget too fast even not completing 1 call properly and keeping it laarge may not work for demo.
+### 1. Cap requests and estimate spend from tokens
 
-there can be short or long call which can each use one slot, while producing different estimated costs as cost is still being calculated based on actual tokens to keep to as close as possible to real spend.
+In early token cap implementation i did, a short prompt was estimated at 280 input tokens while groq reported 79. I tightened that estimate and switched the quota unit to requests so the cutoff is repeatable in the demo. Two accepted calls can consume one slot each while having different token costs.
+
+I estimate spend by multiplying groq's reported input and output counts by their respective configured rates in env. I store the result as integer nanodollars and display it in USD. The tradeoff is that I can bound how many calls a key makes while the total estimated spend still varies.
 
 ### 2. Return one response after saving usage
 
-I chose non streaming and synchronous approach in the request lifecycle. This lets me read groq's complete usage record and write it with the quota update before sending a success response. A caller can check `/usage` immediately afterward. 
-
-The tradeoffs is waiting for the full reply and the database write. the straming one can be great for token cap as the provider can send chunks so we can deduct token as they arrive and there can faileure of getting total token usage from provider if any error accour, so to consider streaming is an option we must use the local model or a personal hosted model as there we have more control.
+I chose a non streaming reply and synchronous settlement so the usage record and quota update commit together before the client receives a successful response, the caller can then check `/usage` immediately.
+The tradeoff is waiting for the full reply and the database write, streaming would also need a policy for incomplete replies and missing final usage when a connection drops.
 
 ### 3. Make one provider attempt with a deadline
 
-I considered retrying, switching to a second provider, and returning a clear error after one attempt. I chose one Groq call with a 15-second timeout. Groq throttling maps to `503`, a provider failure to `502`, and a timeout to `504`. 
-The gateway releases the reservation after a clear pre-generation rejection.
+I chose one groq attempt with a 15 sec timeout a clear pre generation rejection releases the reservation, including groq throttling which the gateway maps to `503`, other upstream failures return `502`, and a timeout returns `504`. 
+When it is unclear whether generation started, I count one request and record the token usage and cost as unknown.
 
-However the cost is that failures reach the caller and a Groq outage interrupts service, i consider adding another provider but its not worth as chat context can't be copied from one provider to another without adding shared memory server or summarizing the conversation or exporting/importing memory so it will not be very useful for the demo although it all can be done with adding more services.
+This avoid repeating generation when groq may have already started the first attempt. 
+The tradeoff is that callers see transient failures and an outage can interrupt service. A second provider would require its own adapter, pricing, and rules for when to switch and to make it robout there should a seprate memory service so that context between providers can be mentained.
 
+### 4. Support a narrow Chat Completions schema
 
-## Why the gateway enforces budgets
+I kept `POST /v1/chat/completions` and familiar fields such as `messages`, `choices`, `finish_reason`, and `usage`. The gateway sets the model and output cap, and its response adds a cost estimate. The tradeoff is that callers need to use the supported non streaming text subset.
+
+## Why enforce budgets at the gateway
 
 There can be multiple reasons for gateway to enforces budget for example to prevent abuse of service and to control the cost of the service. if we dont have a budget system then a user can make a request and if it fails then he can make another request and so on and in this way he can make a lot of requests and we cant stop it ,also the cloud provider can charge for each request as it hts the cloud making it expensive to maintain.
 
@@ -68,21 +59,23 @@ There can be multiple reasons for gateway to enforces budget for example to prev
 
 when two call arrives as same time or in very small time interval , for example there is only 1 call left in this case the one which reserves the last slot gets the access to that call, if there is no reserved call left then there wont be any call and it will return 429 error.
 
-
-## Scope cuts
+## Deliberate scope cuts
 
 I left streaming, tool calling, multiple providers, and caching outside the demo. They would add request shapes and failure cases while the core demo needs an allowed call, a blocked call, and a verifiable usage record.
+
+I chose self service key creation for the public demo so reviewers can generate fresh keys and reproduce the limit themselves. The quota applies to each key. Visitors can make additional keys, so the demo has no account wide spend ceiling. A production rollout would need controlled key issuance and a shared limit.
 
 ## Decision I am least confident about
 
 I am least confident about whether a request cap was the right choice for this demo, groq errors and token prices estimate as implimenting them made the limit easy to demonstrate.
 
-The downside is that two successful calls can have very different costs and still use one slot each. The gateway uses groq's reported input and output tokens and my configured rates to estimate spend. 
+The downside is that two successful calls can have very different costs and still use one slot each. The gateway uses groq's reported input and output tokens and my configured rates to estimate spend.
 
 If groq times out after generation may have started, the gateway counts the request and marks its cost as unknown. If groq rejects it before generation, the slot is released.
 
 ## Where it breaks and what I would do with another week
 
-I would add reservation expiry and a reconciliation job that records unresolved outcomes before adjusting the quota.
-I would add metrics for provider latency, timeouts, and quota rejections, then use those signals to decide whether a second provider is worth to be added.
-I would add tool support , streaming, caching and few more features to make it more usefull and production ready.
+- A crash after reservation can leave a slot pending. I would add reconciliation for stale reservations and record ambiguous provider outcomes so a slot can be reviewed before it is released.
+- A groq outage affects every key. I would measure provider latency, timeouts, and throttling before adding a second provider.
+- Replaying a request after a lost response can generate twice. I would add per-key idempotency so a caller can safely retry the same operation.
+- Published prices and prompt overhead can change. I would version the rates and add a small live check against groq's usage fields.

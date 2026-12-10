@@ -4,7 +4,7 @@ A TypeScript and Express gateway for Groq GPT-OSS 20B. PostgreSQL stores request
 
 ## HTTPS endpoints
 
-Replace `https://your-gateway.example` with the deployed URL.
+[Live demo](https://llm-gateway-15gb.onrender.com/) · [Swagger UI](https://llm-gateway-15gb.onrender.com/docs/)
 
 | Method and path | Purpose | Gateway key |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Replace `https://your-gateway.example` with the deployed URL.
 ### Check the deployment
 
 ```sh
-BASE_URL=https://your-gateway.example
+BASE_URL=https://llm-gateway-15gb.onrender.com
 
 curl -fsS "$BASE_URL/health"                              # {"status":"ok"}
 curl -fsS -o /dev/null -w '%{http_code}\n' "$BASE_URL/"   # 200
