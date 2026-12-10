@@ -19,66 +19,101 @@ A TypeScript and Express gateway for Groq GPT-OSS 20B. PostgreSQL stores request
 
 ## Try it with curl
 
-### Check the deployment
+Use the `rgw_…` key returned by `POST /keys` wherever you see `{token}`. The Groq credential is configured on the server.
 
-```sh
-BASE_URL=https://llm-gateway-15gb.onrender.com
+### Create a key
 
-curl -fsS "$BASE_URL/health"                              # {"status":"ok"}
-curl -fsS -o /dev/null -w '%{http_code}\n' "$BASE_URL/"   # 200
-curl -fsS -o /dev/null -w '%{http_code}\n' "$BASE_URL/docs/" # 200
-curl -fsS "$BASE_URL/openapi.json"
-```
+Returns `201` with a gateway key and its request budget. The default budget is 10.
 
-### Create two keys
-
-Both calls return `201`. Key A gets two requests. Key B uses the default of ten.
-
-```sh
-curl -fsS "$BASE_URL/keys" \
+```bash
+curl -X 'POST' \
+  'https://llm-gateway-15gb.onrender.com/keys' \
+  -H 'accept: */*' \
   -H 'Content-Type: application/json' \
-  -d '{"label":"demo-a","request_budget":2}'
+  -d '{
+  "label": "ab"
+}'
+```
 
-curl -fsS "$BASE_URL/keys" \
+### Send a chat request
+
+```bash
+curl -X 'POST' \
+  'https://llm-gateway-15gb.onrender.com/v1/chat/completions' \
+  -H 'accept: */*' \
+  -H 'Authorization: Bearer {token}' \
   -H 'Content-Type: application/json' \
-  -d '{"label":"demo-b"}'
-
-# Paste each response's key value here.
-KEY_A='paste-key-a-here'
-KEY_B='paste-key-b-here'
+  -d '{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Explain a rental deposit in one sentence."
+    }
+  ]
+}'
 ```
 
-### Send a prompt and exhaust a quota
+### Read usage and estimated spend
 
-With fresh keys and Groq available, the status codes are `200`, `200`, `429`, then `200`. The third call returns `request_budget_exceeded` before contacting Groq. The fourth shows that Key B has a separate quota.
-
-```sh
-for KEY in "$KEY_A" "$KEY_A" "$KEY_A" "$KEY_B"; do
-  curl -sS -w '\nHTTP %{http_code}\n' "$BASE_URL/v1/chat/completions" \
-    -H "Authorization: Bearer $KEY" \
-    -H 'Content-Type: application/json' \
-    -d '{"messages":[{"role":"user","content":"Explain a rental deposit in one sentence."}]}'
-done
+```bash
+curl -X 'GET' \
+  'https://llm-gateway-15gb.onrender.com/usage' \
+  -H 'accept: */*' \
+  -H 'Authorization: Bearer {token}'
 ```
 
-### Read usage and check authentication
+### Check quota enforcement
 
-Key A should show zero requests left. Each response includes the key’s token totals and lifetime estimated spend.
+Create a two-request key with this command. Send the chat request above three times with the new key. After two successful calls, the third returns `429 request_budget_exceeded`. Add `-i` to the chat command to see the HTTP status. A different key still has its own allowance.
 
-```sh
-curl -fsS "$BASE_URL/usage" -H "Authorization: Bearer $KEY_A"
-curl -fsS "$BASE_URL/usage" -H "Authorization: Bearer $KEY_B"
-curl -sS -w '\nHTTP %{http_code}\n' "$BASE_URL/usage" # 401 without a key
+```bash
+curl -X 'POST' \
+  'https://llm-gateway-15gb.onrender.com/keys' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "label": "quota-demo",
+  "request_budget": 2
+}'
 ```
 
-### Reset a key for another local test
+### Check authentication and deployment
 
-Create the key on your local server first. Then enable `ENABLE_DEV_BUDGET_RESET=true` and run the reset over loopback while outside production. This restores the allowance and preserves historical spend.
+The first command returns `401`. The health check returns `{"status":"ok"}`.
 
-```sh
-LOCAL_KEY='paste-local-key-here'
-curl -fsS -X POST http://localhost:3000/usage/reset \
-  -H "Authorization: Bearer $LOCAL_KEY"
+```bash
+curl -i -X 'GET' \
+  'https://llm-gateway-15gb.onrender.com/usage' \
+  -H 'accept: */*'
+
+curl -X 'GET' \
+  'https://llm-gateway-15gb.onrender.com/health' \
+  -H 'accept: */*'
+
+curl -X 'GET' \
+  'https://llm-gateway-15gb.onrender.com/openapi.json' \
+  -H 'accept: */*'
+
+curl -X 'GET' \
+  'https://llm-gateway-15gb.onrender.com/' \
+  -H 'accept: */*' \
+  -o /dev/null -w 'HTTP %{http_code}\n'
+
+curl -X 'GET' \
+  'https://llm-gateway-15gb.onrender.com/docs/' \
+  -H 'accept: */*' \
+  -o /dev/null -w 'HTTP %{http_code}\n'
+```
+
+### Reset a key locally
+
+Use a local key with `ENABLE_DEV_BUDGET_RESET=true` and the server running outside production. Reset restores the allowance and preserves historical spend.
+
+```bash
+curl -X 'POST' \
+  'http://localhost:3000/usage/reset' \
+  -H 'accept: */*' \
+  -H 'Authorization: Bearer {token}'
 ```
 
 ## Run locally
