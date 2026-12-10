@@ -10,7 +10,7 @@ My first idea was to use the token cap for limit for the key , in first try i ad
 
 ## A suggestion I overrode
 
-I changed the plan to a request-count cap because reply length and chat history made the small demo key exceed its limit instently but kept token based pricing to show how much each completed call would cost, i also gave suggestion of using groq will be better as the ai provider as it have very good free tier.
+I changed the plan to a request-count cap because reply length and chat history made the small demo key exceed its limit instently but kept token based pricing to show how much each completed call would cost, i also gave suggestion of using groq will be better as the ai provider as it have very good free tier, also only for demo and dev purposes i added a endpoint to reset the budget.
 
 ## How I stayed in control
 

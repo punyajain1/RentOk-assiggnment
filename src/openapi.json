@@ -1,0 +1,280 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "RentOk LLM Gateway",
+    "version": "1.0.0",
+    "description": "Non-streaming chat completions through Groq with per-key request quotas and token-based estimated spend. Create a key with POST /keys, then paste its value into Authorize to try protected operations."
+  },
+  "servers": [{ "url": "/" }],
+  "tags": [{ "name": "Gateway keys" }, { "name": "Chat" }, { "name": "Service" }],
+  "paths": {
+    "/keys": {
+      "post": {
+        "tags": ["Gateway keys"],
+        "summary": "Create a demo gateway key",
+        "description": "Self-service key creation. Save the returned key for future requests. The server stores its hash.",
+        "operationId": "createKey",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateKey" },
+              "example": { "label": "my-demo-key" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Key created",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/IssuedKey" } } }
+          },
+          "400": { "$ref": "#/components/responses/InvalidRequest" },
+          "413": { "$ref": "#/components/responses/BodyTooLarge" },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/usage": {
+      "get": {
+        "tags": ["Gateway keys"],
+        "summary": "Get the authenticated key's usage",
+        "operationId": "getUsage",
+        "security": [{ "gatewayKey": [] }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Usage" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/usage/reset": {
+      "post": {
+        "tags": ["Gateway keys"],
+        "summary": "Reset a request quota in local development",
+        "description": "Requires ENABLE_DEV_BUDGET_RESET=true, a loopback connection, and a non-production environment. Restores the request allowance and preserves lifetime usage and spend.",
+        "operationId": "resetUsage",
+        "security": [{ "gatewayKey": [] }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Usage" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "Reset is unavailable in this environment",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          },
+          "409": {
+            "description": "A request is still in progress",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/v1/chat/completions": {
+      "post": {
+        "tags": ["Chat"],
+        "summary": "Create a non-streaming chat completion",
+        "description": "Each successful call uses one request slot. The gateway caps output at 512 tokens. The cost estimate uses the input and output token counts reported by Groq.",
+        "operationId": "createChatCompletion",
+        "security": [{ "gatewayKey": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ChatRequest" },
+              "example": {
+                "messages": [{ "role": "user", "content": "Explain a rental deposit in one sentence." }]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Completion with reported token counts and estimated cost",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChatCompletion" } } }
+          },
+          "400": { "$ref": "#/components/responses/InvalidRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "413": { "$ref": "#/components/responses/BodyTooLarge" },
+          "429": {
+            "description": "The gateway refused the request before calling Groq",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiError" },
+                "example": { "error": { "code": "request_budget_exceeded", "message": "The key has no requests remaining." } }
+              }
+            }
+          },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": {
+            "description": "The upstream provider failed or sent an invalid response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          },
+          "503": {
+            "description": "Groq is temporarily rate limited",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          },
+          "504": {
+            "description": "Groq timed out. One request is counted because usage is unknown.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": ["Service"],
+        "summary": "Check database connectivity",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "Database is reachable",
+            "content": { "application/json": { "schema": {
+              "type": "object", "required": ["status"], "properties": { "status": { "type": "string", "enum": ["ok"] } }
+            } } }
+          },
+          "503": {
+            "description": "Database is unavailable",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "gatewayKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Gateway key starting with rgw_. Enter the key value alone in Swagger UI."
+      }
+    },
+    "responses": {
+      "Usage": {
+        "description": "Current quota and lifetime totals",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Usage" } } }
+      },
+      "InvalidRequest": {
+        "description": "Invalid JSON or request fields",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      },
+      "Unauthorized": {
+        "description": "Missing or invalid gateway key",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      },
+      "BodyTooLarge": {
+        "description": "Request body exceeds the endpoint limit",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      },
+      "InternalError": {
+        "description": "The gateway could not complete the request",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      }
+    },
+    "schemas": {
+      "CreateKey": {
+        "type": "object",
+        "required": ["label"],
+        "properties": {
+          "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "request_budget": { "type": "integer", "minimum": 1, "maximum": 1000000000, "default": 10 }
+        }
+      },
+      "IssuedKey": {
+        "type": "object",
+        "required": ["key", "label", "request_budget"],
+        "properties": {
+          "key": { "type": "string", "description": "Raw gateway key returned at creation" },
+          "label": { "type": "string" },
+          "request_budget": { "type": "integer" }
+        }
+      },
+      "Usage": {
+        "type": "object",
+        "required": ["key", "request_budget", "used_requests", "reserved_requests", "available_requests", "disabled", "completed_requests", "input_tokens", "output_tokens", "estimated_cost_usd", "dev_reset_available"],
+        "properties": {
+          "key": { "type": "string", "description": "Key label" },
+          "request_budget": { "type": "integer" },
+          "used_requests": { "type": "integer" },
+          "reserved_requests": { "type": "integer" },
+          "available_requests": { "type": "integer" },
+          "disabled": { "type": "boolean" },
+          "completed_requests": { "type": "integer", "description": "Lifetime completed requests" },
+          "input_tokens": { "type": "integer", "description": "Lifetime input tokens" },
+          "output_tokens": { "type": "integer", "description": "Lifetime output tokens" },
+          "estimated_cost_usd": { "type": "string", "description": "Lifetime estimated spend in USD", "example": "0.000017200" },
+          "dev_reset_available": { "type": "boolean" }
+        }
+      },
+      "ChatMessage": {
+        "type": "object",
+        "required": ["role", "content"],
+        "properties": {
+          "role": { "type": "string", "enum": ["system", "user", "assistant"] },
+          "content": { "type": "string", "minLength": 1 }
+        }
+      },
+      "ChatRequest": {
+        "type": "object",
+        "required": ["messages"],
+        "properties": {
+          "model": { "type": "string", "enum": ["openai/gpt-oss-20b"] },
+          "messages": {
+            "type": "array", "minItems": 1, "maxItems": 16,
+            "description": "The last message must have the user role. Estimated total input is capped at 1,000 tokens.",
+            "items": { "$ref": "#/components/schemas/ChatMessage" }
+          },
+          "stream": { "type": "boolean", "enum": [false], "default": false }
+        }
+      },
+      "ChatCompletion": {
+        "type": "object",
+        "required": ["id", "object", "model", "choices", "usage"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "object": { "type": "string", "enum": ["chat.completion"] },
+          "model": { "type": "string", "enum": ["openai/gpt-oss-20b"] },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["index", "message", "finish_reason"],
+              "properties": {
+                "index": { "type": "integer" },
+                "message": {
+                  "type": "object",
+                  "required": ["role", "content"],
+                  "properties": {
+                    "role": { "type": "string", "enum": ["assistant"] },
+                    "content": { "type": "string" }
+                  }
+                },
+                "finish_reason": { "type": "string", "example": "stop" }
+              }
+            }
+          },
+          "usage": {
+            "type": "object",
+            "required": ["prompt_tokens", "completion_tokens", "total_tokens", "estimated_cost_usd"],
+            "properties": {
+              "prompt_tokens": { "type": "integer" },
+              "completion_tokens": { "type": "integer" },
+              "total_tokens": { "type": "integer" },
+              "estimated_cost_usd": { "type": "string", "description": "Estimated cost for this call in USD", "example": "0.000017200" }
+            }
+          }
+        }
+      },
+      "ApiError": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": { "code": { "type": "string" }, "message": { "type": "string" } }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import { MODEL, UPSTREAM_TIMEOUT_MS } from "./config.ts";
+import { MAX_OUTPUT_TOKENS, MODEL, UPSTREAM_TIMEOUT_MS } from "./config.ts";
 import type { ChatMessage } from "./tokens.ts";
 
 const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
@@ -9,7 +9,7 @@ type GroqResponse = {
   choices?: Array<{ message?: { content?: unknown }; finish_reason?: unknown }>;
 };
 
-export type Generate = (messages: ChatMessage[], maxOutput: number) => Promise<{
+export type Generate = (messages: ChatMessage[]) => Promise<{
   inputTokens: number;
   outputTokens: number;
   content: string;
@@ -36,7 +36,7 @@ function isTokenCount(value: unknown): value is number {
 export function createGroqClient(apiKey: string | undefined, request: typeof fetch = fetch): Generate {
   if (!apiKey) throw new Error("GROQ_API_KEY is required");
 
-  return async function generate(messages, maxOutput) {
+  return async function generate(messages) {
     const signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
     let body: GroqResponse | null;
     try {
@@ -47,7 +47,7 @@ export function createGroqClient(apiKey: string | undefined, request: typeof fet
         body: JSON.stringify({
           model: MODEL,
           messages,
-          max_completion_tokens: maxOutput,
+          max_completion_tokens: MAX_OUTPUT_TOKENS,
           reasoning_effort: "low",
           include_reasoning: false,
           stream: false,

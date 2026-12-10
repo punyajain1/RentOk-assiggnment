@@ -2,7 +2,7 @@
 
 ## What I built
 
-I built a llm gateway that forwards non streaming text chat requests to Groq's GPT-OSS 20B model in this each caller have a gateway issued key with its own request allowance. pstgresql stores the keys quota and the token usage and estimated cost for each completed call, callers can check their remaining requests and lifetime spend through GET /usage or at demo page.
+I built a llm gateway that forwards non streaming text chat requests to groq's GPT-OSS model in this each caller have a gateway issued key with its own request allowance. pstgresql stores the keys quota and the token usage and estimated cost for each completed call, callers can check their remaining requests and lifetime spend through `GET /usage`, including from Swagger UI.
 
 ## Request lifecycle
 
@@ -43,7 +43,7 @@ The gateway hashes the caller key to look up its database record after that psse
 ### 1. Cap requests and price actual tokens
 I chose request counts because the gateway knows before generation that each accepted call needs one slot. earlier i used token budget version a short prompt was estimated at 280 input tokens when Groq reported 79. I tightened the estimate but eventually switched to the request count as the token was creating a problem for demo as it needs to be fast so setting token limit low was exausting the budget too fast even not completing 1 call properly and keeping it laarge may not work for demo.
 
-there are 2 types of call i set a short and long call which can each use one slot, while producing different estimated costs as cost is still being calculated based on actual tokens to keep to as close as possible to real spend.
+there can be short or long call which can each use one slot, while producing different estimated costs as cost is still being calculated based on actual tokens to keep to as close as possible to real spend.
 
 ### 2. Return one response after saving usage
 

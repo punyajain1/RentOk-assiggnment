@@ -1,6 +1,7 @@
-import { fileURLToPath } from "node:url";
 import express from "express";
 import type { ErrorRequestHandler, Response } from "express";
+import swaggerUi from "swagger-ui-express";
+import { fileURLToPath } from "node:url";
 import type { PrismaClient } from "../generated/prisma/client.ts";
 import { formatUsd, getUsage, reserve, resetDevelopmentBudget, settle } from "./budget.ts";
 import { MODEL, readPrices } from "./config.ts";
@@ -9,6 +10,7 @@ import { UpstreamError } from "./groq.ts";
 import type { Generate } from "./groq.ts";
 import { authenticate, issueGatewayKey, MAX_REQUEST_BUDGET, parseKeyDetails } from "./keys.ts";
 import { estimateInputTokens, exceedsInputLimit, parseChat } from "./tokens.ts";
+import openApi from "./openapi.json" with { type: "json" };
 
 type AppOptions = {
   db: PrismaClient;
@@ -18,8 +20,8 @@ type AppOptions = {
   enableDevBudgetReset?: boolean;
 };
 type HttpError = Error & { status?: number; type?: string; code?: string };
-const FRONTEND_PATH = fileURLToPath(new URL("../frontend/index.html", import.meta.url));
 const LOOPBACK_ADDRESSES = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+const DEMO_PAGE = fileURLToPath(new URL("../public/index.html", import.meta.url));
 
 function sendError(res: Response, status: number, code: string, message: string) {
   return res.status(status).json({ error: { code, message } });
@@ -34,7 +36,12 @@ export function createApp({
   const devResetEnabled = enableDevBudgetReset && process.env.NODE_ENV !== "production";
   app.disable("x-powered-by");
 
-  app.get("/", (_req, res) => res.sendFile(FRONTEND_PATH));
+  app.get("/", (_req, res) => res.sendFile(DEMO_PAGE));
+  app.get("/openapi.json", (_req, res) => res.json(openApi));
+  app.use("/docs", swaggerUi.serve, swaggerUi.setup(null, {
+    customSiteTitle: "RentOk Gateway API",
+    swaggerOptions: { url: "/openapi.json", persistAuthorization: false, validatorUrl: null },
+  }));
 
   app.get("/health", async (_req, res) => {
     try {
@@ -83,7 +90,7 @@ export function createApp({
     res.set("Cache-Control", "no-store");
     const chat = parseChat(req.body);
     if (!chat) {
-      return sendError(res, 400, "invalid_request", "Use text messages and a supported output limit and model.");
+      return sendError(res, 400, "invalid_request", "Use text messages and a supported model.");
     }
 
     const inputEstimate = estimateInputTokens(chat.messages);
@@ -100,7 +107,7 @@ export function createApp({
 
     let result;
     try {
-      result = await generate(chat.messages, chat.outputLimit);
+      result = await generate(chat.messages);
     } catch (error) {
       if (!(error instanceof UpstreamError)) throw error;
       await settle(db, reservation, {
