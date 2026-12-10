@@ -1,0 +1,1 @@
+ALTER TABLE "GatewayKey" ALTER COLUMN "requestBudget" SET DEFAULT 10;

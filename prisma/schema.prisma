@@ -1,0 +1,49 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UsageStatus {
+  RESERVED
+  COMPLETED
+  REJECTED
+  UNKNOWN
+}
+
+model GatewayKey {
+  id             String     @id @default(uuid()) @db.Uuid
+  label          String
+  secretHash     String     @unique
+  requestBudget  Int        @default(10)
+  usedRequests   Int        @default(0)
+  reservedRequests Int     @default(0)
+  tokenBudget    Int?       @ignore
+  usedTokens     Int?       @ignore
+  reservedTokens Int?       @ignore
+  disabled       Boolean    @default(false)
+  createdAt      DateTime   @default(now())
+  requests       UsageLog[]
+}
+
+model UsageLog {
+  id              String      @id @default(uuid()) @db.Uuid
+  keyId           String      @db.Uuid
+  key             GatewayKey  @relation(fields: [keyId], references: [id])
+  model           String
+  status          UsageStatus @default(RESERVED)
+  reservedTokens  Int?
+  inputTokens     Int?
+  outputTokens    Int?
+  costNanodollars BigInt?
+  errorCode       String?
+  createdAt       DateTime    @default(now())
+  settledAt       DateTime?
+
+  @@index([keyId, status])
+}

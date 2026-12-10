@@ -1,0 +1,36 @@
+{
+  "name": "rentok-llm-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "prisma generate && npm run typecheck",
+    "db:migrate": "prisma migrate deploy",
+    "key:create": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/create-key.ts",
+    "start": "node --env-file-if-exists=.env --env-file-if-exists=.env.local src/server.ts",
+    "test": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.0.0",
+    "@prisma/client": "^7.0.0",
+    "dotenv": "^17.0.0",
+    "express": "^5.1.0",
+    "gpt-tokenizer": "^3.4.0",
+    "pg": "^8.16.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.4",
+    "prisma": "^7.0.0",
+    "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.1"
+    }
+  }
+}

@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RentOk Gateway</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Geist", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #141817;
+      color: #edf3f0;
+      --surface: #1c2220;
+      --border: #343e39;
+      --muted: #a2afa8;
+      --accent: #a3e7c5;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    button, input, textarea, select { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { opacity: .48; cursor: default; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .layout { display: grid; grid-template-columns: 66px minmax(0, 1fr); min-height: 100dvh; }
+    .rail { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 18px 10px; background: #101312; border-right: 1px solid #272f2b; }
+    .mark { display: grid; place-items: center; width: 35px; height: 35px; background: #253a31; border-radius: 11px; color: var(--accent); font-weight: 750; }
+    .chat { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100dvh; min-width: 0; }
+    header { padding: 15px clamp(14px, 4vw, 36px); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; justify-content: space-between; border-bottom: 1px solid #242b27; }
+    header p { margin: 0; font-size: .88rem; font-weight: 650; }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .button { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: inherit; padding: 9px 12px; font-size: .85rem; font-weight: 650; }
+    .button:hover:not(:disabled) { background: #2b3530; }
+    .primary { color: #12291d; background: var(--accent); border-color: var(--accent); }
+    .primary:hover:not(:disabled) { background: #c2f2da; }
+    .rail .button { width: 38px; height: 38px; padding: 0; font-size: 1.4rem; line-height: 1; }
+    .key-panel { inset: 62px 20px auto auto; margin: 0; width: min(320px, calc(100vw - 32px)); max-height: calc(100dvh - 80px); overflow: auto; padding: 16px; background: #202724; color: inherit; border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 16px 52px #0007; }
+    .key-form { display: grid; gap: 10px; }
+    label, .usage-title { font-size: .83rem; font-weight: 700; }
+    input { width: 100%; min-width: 0; color: inherit; border: 1px solid var(--border); border-radius: 10px; background: #161b18; padding: 10px 11px; }
+    .usage-card { padding-top: 14px; margin-top: 16px; border-top: 1px solid var(--border); }
+    .reset-control { margin-top: 14px; }
+    dl { display: grid; gap: 10px; margin: 12px 0 0; font-size: .82rem; }
+    dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 8px; }
+    dt, .model { color: var(--muted); }
+    dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .thread { width: min(820px, 100%); margin: 0 auto; padding: 22px clamp(14px, 3vw, 24px); overflow: auto; display: flex; flex-direction: column; gap: 18px; }
+    .empty { margin: auto; padding: 24px 0; text-align: center; }
+    .empty h1 { margin: 0; font-size: clamp(1.8rem, 5vw, 3.2rem); line-height: 1.12; letter-spacing: -.052em; }
+    .empty p { margin: 12px 0 0; color: var(--muted); font-size: .94rem; }
+    .message { max-width: 90%; width: fit-content; padding: 13px 16px; border: 1px solid var(--border); background: var(--surface); border-radius: 13px; }
+    .message.user { align-self: flex-end; background: #23382e; border-color: #345244; }
+    .message-label { display: block; margin-bottom: 5px; color: var(--accent); font-size: .75rem; font-weight: 700; }
+    .message p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; font-size: .94rem; }
+    .message small { display: block; margin-top: 8px; color: var(--muted); }
+    .composer { width: min(820px, 100%); margin: 0 auto; padding: 0 clamp(14px, 3vw, 24px) 22px; }
+    .suggestions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
+    .suggestion { text-align: left; color: #d9e5df; background: #1a201d; padding: 11px 13px; line-height: 1.35; }
+    .compose-box { padding: 12px; border: 1px solid var(--border); border-radius: 17px; background: var(--surface); }
+    textarea { display: block; resize: none; width: 100%; min-height: 55px; max-height: 24dvh; padding: 6px; border: 0; border-radius: 6px; color: inherit; background: transparent; }
+    textarea::placeholder { color: var(--muted); }
+    .composer-toolbar { display: flex; align-items: center; justify-content: space-between; margin-top: 9px; gap: 10px; }
+    .composer-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+    .reply-length { border: 1px solid var(--border); border-radius: 8px; background: #161b18; color: inherit; padding: 5px 7px; font-size: .8rem; }
+    .model { font-size: .8rem; padding-left: 6px; }
+    .status { color: var(--muted); font-size: .82rem; line-height: 1.5; margin: 8px 0 0; }
+    .status:empty { display: none; }
+    .status.error { color: #ffadad; }
+    .composer .status.error { margin-top: 10px; padding: 9px 12px; border: 1px solid #754048; border-radius: 10px; background: #302023; }
+    @media (max-width: 600px) {
+      .layout { grid-template-columns: 47px minmax(0, 1fr); }
+      .rail { padding: 14px 5px; gap: 16px; }
+      .rail .button, .mark { width: 32px; height: 32px; }
+      header { padding-block: 12px; }
+      .composer { padding-bottom: 12px; }
+      .suggestions { grid-template-columns: 1fr; }
+      .suggestion { padding: 8px 10px; }
+    }
+    @media (max-height: 500px) {
+      .chat { height: auto; min-height: 100dvh; }
+      .thread { max-height: 48dvh; }
+    }
+  </style>
+</head>
+<body>
+  <main class="layout">
+    <nav class="rail" aria-label="Chat tools">
+      <span class="mark" aria-hidden="true">R</span>
+      <button class="button" id="new-chat" type="button" aria-label="New chat" title="New chat" disabled>+</button>
+    </nav>
+    <section class="chat" aria-label="RentOk chat">
+      <header>
+        <p>RentOk Gateway</p>
+        <div class="header-actions">
+          <button class="button" type="button" popovertarget="create-key-panel">Generate key</button>
+          <button class="button" type="button" popovertarget="lookup-panel">Usage lookup</button>
+          <button class="button" type="button" id="key-toggle" popovertarget="key-panel">Gateway access</button>
+        </div>
+      </header>
+
+      <section class="key-panel" id="key-panel" aria-label="Gateway credentials and usage" popover>
+        <form id="key-form" class="key-form">
+          <label for="gateway-key">Gateway key</label>
+          <input id="gateway-key" type="password" autocomplete="off" spellcheck="false" required
+            placeholder="rgw_…" aria-describedby="key-hint" autofocus>
+          <p class="status" id="key-hint">Paste the key value that starts with rgw_.</p>
+          <button class="button primary" id="connect" type="submit">Connect</button>
+          <button class="button" id="disconnect" type="button" hidden>Disconnect</button>
+        </form>
+        <p class="status" id="key-status" role="status"></p>
+        <section class="usage-card" id="usage" aria-labelledby="usage-title" hidden>
+          <div class="usage-title" id="usage-title">Key usage</div>
+          <dl>
+            <div><dt>Key</dt><dd id="key-name"></dd></div>
+            <div><dt>Requests left</dt><dd id="requests-left"></dd></div>
+            <div><dt>Requests used</dt><dd id="requests-used"></dd></div>
+            <div><dt>Lifetime input tokens</dt><dd id="input-tokens"></dd></div>
+            <div><dt>Lifetime output tokens</dt><dd id="output-tokens"></dd></div>
+            <div><dt>Lifetime estimated spend</dt><dd id="spend"></dd></div>
+          </dl>
+          <div class="reset-control" id="reset-control" hidden>
+            <button class="button" id="reset-budget" type="button" aria-describedby="reset-hint">Reset request budget</button>
+            <p class="status" id="reset-hint">Development only. Restore this key’s allowance for another test. Usage history is preserved.</p>
+          </div>
+        </section>
+      </section>
+
+      <section class="key-panel" id="create-key-panel" aria-label="Generate a gateway key" popover>
+        <form id="create-key-form" class="key-form">
+          <label for="create-key-label">Key name</label>
+          <input id="create-key-label" required maxlength="80" placeholder="My demo key" autofocus>
+          <label for="create-key-budget">Request limit (optional)</label>
+          <input id="create-key-budget" type="number" min="1" max="1000000000" step="1" placeholder="10">
+          <button type="submit" class="button primary" id="create-key-submit">Create key</button>
+        </form>
+        <p class="status" id="create-key-status" role="status"></p>
+        <div class="usage-card key-form" id="create-key-result" hidden>
+          <label for="generated-key">Generated key</label>
+          <input id="generated-key" type="text" readonly autocomplete="off" spellcheck="false">
+          <button type="button" class="button" id="copy-generated-key">Copy key</button>
+          <p class="status">Save the full key to connect or look up usage later.</p>
+        </div>
+      </section>
+
+      <section class="key-panel" id="lookup-panel" aria-label="Usage lookup" popover>
+        <form id="lookup-form" class="key-form">
+          <label for="lookup-key">Gateway key to look up</label>
+          <input id="lookup-key" type="password" autocomplete="off" spellcheck="false" placeholder="rgw_…" required autofocus>
+          <button type="submit" class="button primary" id="lookup-submit">Look up usage</button>
+        </form>
+        <p class="status" id="lookup-status" role="status"></p>
+        <dl class="usage-card" id="lookup-result" aria-label="Usage lookup result" hidden>
+          <div><dt>Key</dt><dd data-usage="key"></dd></div>
+          <div><dt>Request budget</dt><dd data-usage="request_budget"></dd></div>
+          <div><dt>Requests left</dt><dd data-usage="available_requests"></dd></div>
+          <div><dt>Requests used</dt><dd data-usage="used_requests"></dd></div>
+          <div><dt>Lifetime input tokens</dt><dd data-usage="input_tokens"></dd></div>
+          <div><dt>Lifetime output tokens</dt><dd data-usage="output_tokens"></dd></div>
+          <div><dt>Lifetime completed requests</dt><dd data-usage="completed_requests"></dd></div>
+          <div><dt>Lifetime estimated spend</dt><dd data-usage="estimated_cost_usd"></dd></div>
+        </dl>
+      </section>
+
+      <div class="thread" id="thread" role="log" aria-label="Conversation">
+        <div class="empty" id="empty">
+          <h1>What are you working on?</h1>
+          <p id="empty-hint">Connect a gateway key to send a message.</p>
+        </div>
+      </div>
+      <form class="composer" id="chat-form">
+        <div class="suggestions" id="suggestions" aria-label="Example prompts">
+          <button type="button" class="button suggestion">Explain a rental deposit.</button>
+          <button type="button" class="button suggestion">Draft a message about a repair.</button>
+          <button type="button" class="button suggestion">How does a request budget work?</button>
+          <button type="button" class="button suggestion">Give me a move-in checklist.</button>
+        </div>
+        <div class="compose-box">
+          <textarea id="prompt" aria-label="Message" placeholder="Write a message…" rows="2" required disabled></textarea>
+          <div class="composer-toolbar">
+            <div class="composer-options">
+              <span class="model">GPT-OSS 20B</span>
+              <select id="reply-length" class="reply-length" aria-label="Reply length" title="Maximum output tokens per reply">
+                <option value="192">Short reply</option>
+                <option value="512">Longer reply</option>
+              </select>
+            </div>
+            <button type="submit" class="button primary" id="send" aria-label="Send" disabled>Send ↑</button>
+          </div>
+        </div>
+        <p class="status" id="chat-status" role="status"></p>
+      </form>
+    </section>
+  </main>
+
+  <script type="module">
+    const byId = (id) => document.getElementById(id);
+    const keyForm = byId("key-form");
+    const createKeyForm = byId("create-key-form");
+    const createKeyLabel = byId("create-key-label");
+    const createKeyBudget = byId("create-key-budget");
+    const createKeySubmit = byId("create-key-submit");
+    const createKeyStatus = byId("create-key-status");
+    const createKeyResult = byId("create-key-result");
+    const generatedKey = byId("generated-key");
+    const copyGeneratedKey = byId("copy-generated-key");
+    const keyInput = byId("gateway-key");
+    const connect = byId("connect");
+    const disconnect = byId("disconnect");
+    const keyPanel = byId("key-panel");
+    const keyToggle = byId("key-toggle");
+    const keyStatus = byId("key-status");
+    const usageCard = byId("usage");
+    const resetControl = byId("reset-control");
+    const resetBudget = byId("reset-budget");
+    const lookupForm = byId("lookup-form");
+    const lookupInput = byId("lookup-key");
+    const lookupSubmit = byId("lookup-submit");
+    const lookupStatus = byId("lookup-status");
+    const lookupResult = byId("lookup-result");
+    const chatForm = byId("chat-form");
+    const prompt = byId("prompt");
+    const send = byId("send");
+    const replyLength = byId("reply-length");
+    const newChat = byId("new-chat");
+    const thread = byId("thread");
+    const empty = byId("empty");
+    const emptyHint = byId("empty-hint");
+    const suggestions = byId("suggestions");
+    const chatStatus = byId("chat-status");
+    const number = new Intl.NumberFormat();
+    const briefInstruction = {
+      role: "system",
+      content: "Answer concisely in two to four sentences by default. Follow the user's requested format.",
+    };
+    let key = "";
+    let messages = [];
+
+    function status(element, message = "", error = false) {
+      element.textContent = message;
+      element.classList.toggle("error", error);
+    }
+
+    async function request(path, token, body) {
+      const openFromGateway = "Open the chat page from the running gateway at http://localhost:3000.";
+      if (location.protocol === "file:") throw new Error(openFromGateway);
+
+      const headers = token ? { Authorization: "Bearer " + token } : {};
+      if (body) headers["Content-Type"] = "application/json";
+      let response;
+      try {
+        response = await fetch(path, {
+          headers,
+          method: body ? "POST" : "GET",
+          body: body ? JSON.stringify(body) : undefined,
+        });
+      } catch {
+        throw new Error("Could not reach the gateway. Check that the backend is running and try again.");
+      }
+      if (!response.headers.get("Content-Type")?.includes("application/json")) {
+        throw new Error(response.status >= 500 ? "The gateway is temporarily unavailable." : openFromGateway);
+      }
+      const data = await response.json();
+      if (!response.ok) {
+        const message = data.error?.message || "The gateway could not complete the request.";
+        throw new Error("HTTP " + response.status + " · " + message);
+      }
+      return data;
+    }
+
+    function showUsage(usage) {
+      const remaining = usage.available_requests;
+      keyToggle.textContent = number.format(remaining) + (remaining === 1 ? " request left" : " requests left");
+      byId("key-name").textContent = usage.key;
+      byId("requests-left").textContent = number.format(remaining);
+      byId("requests-used").textContent = number.format(usage.used_requests);
+      byId("input-tokens").textContent = number.format(usage.input_tokens);
+      byId("output-tokens").textContent = number.format(usage.output_tokens);
+      byId("spend").textContent = "$" + usage.estimated_cost_usd;
+      resetControl.hidden = !usage.dev_reset_available;
+      usageCard.hidden = false;
+    }
+
+    function setBusy(busy) {
+      connect.disabled = busy;
+      disconnect.disabled = busy;
+      resetBudget.disabled = busy;
+      keyInput.disabled = busy || Boolean(key);
+      send.disabled = busy || !key;
+      replyLength.disabled = busy;
+      prompt.disabled = busy || !key;
+      newChat.disabled = busy || !empty.hidden;
+      for (const button of suggestions.querySelectorAll("button")) button.disabled = busy;
+    }
+
+    function clearChat() {
+      messages = [];
+      thread.replaceChildren(empty);
+      empty.hidden = false;
+      suggestions.hidden = false;
+      prompt.value = "";
+      status(chatStatus);
+      setBusy(false);
+    }
+
+    function addMessage(role, content, note) {
+      empty.hidden = true;
+      suggestions.hidden = true;
+      const bubble = document.createElement("article");
+      bubble.className = "message " + role;
+      const label = document.createElement("span");
+      label.className = "message-label";
+      label.textContent = role === "user" ? "You" : "Assistant";
+      const text = document.createElement("p");
+      text.textContent = content;
+      bubble.append(label, text);
+      if (note) {
+        const detail = document.createElement("small");
+        detail.textContent = note;
+        bubble.append(detail);
+      }
+      thread.append(bubble);
+      thread.scrollTop = thread.scrollHeight;
+    }
+
+    createKeyForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (createKeySubmit.disabled) return;
+      const label = createKeyLabel.value.trim();
+      if (!label) {
+        status(createKeyStatus, "Enter a name for the key.", true);
+        return;
+      }
+
+      const details = { label };
+      if (createKeyBudget.value) details.request_budget = createKeyBudget.valueAsNumber;
+      createKeySubmit.disabled = true;
+      status(createKeyStatus, "Creating key…");
+      try {
+        const issued = await request("/keys", "", details);
+        generatedKey.value = issued.key;
+        createKeyResult.hidden = false;
+        createKeyForm.reset();
+        status(createKeyStatus, "Created with " + number.format(issued.request_budget)
+          + (issued.request_budget === 1 ? " request." : " requests."));
+      } catch (error) {
+        status(createKeyStatus, error.message, true);
+      } finally {
+        createKeySubmit.disabled = false;
+      }
+    });
+
+    copyGeneratedKey.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(generatedKey.value);
+        status(createKeyStatus, "Key copied.");
+      } catch {
+        generatedKey.select();
+        status(createKeyStatus, "Key selected. Use your browser’s copy command.");
+      }
+    });
+
+    lookupForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const token = lookupInput.value.trim();
+      if (!token || lookupSubmit.disabled) return;
+      lookupInput.disabled = true;
+      lookupSubmit.disabled = true;
+      lookupResult.hidden = true;
+      status(lookupStatus, "Looking up usage…");
+      try {
+        const usage = await request("/usage", token);
+        for (const field of lookupResult.querySelectorAll("[data-usage]")) {
+          const value = usage[field.dataset.usage];
+          field.textContent = typeof value === "number" ? number.format(value) : value;
+        }
+        lookupResult.querySelector('[data-usage="estimated_cost_usd"]').prepend("$");
+        lookupInput.value = "";
+        lookupResult.hidden = false;
+        status(lookupStatus, "Usage loaded.");
+      } catch (error) {
+        status(lookupStatus, error.message, true);
+      } finally {
+        lookupInput.disabled = false;
+        lookupSubmit.disabled = false;
+      }
+    });
+
+    keyForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (key || connect.disabled) return;
+      const token = keyInput.value.trim();
+      if (!token) return;
+      setBusy(true);
+      status(keyStatus, "Checking key…");
+      try {
+        const usage = await request("/usage", token);
+        key = token;
+        keyInput.value = "";
+        connect.hidden = true;
+        disconnect.hidden = false;
+        emptyHint.textContent = "Send a message to the gateway.";
+        showUsage(usage);
+        status(keyStatus, "Connected");
+      } catch (error) {
+        status(keyStatus, error.message, true);
+      } finally {
+        setBusy(false);
+        if (key) {
+          keyPanel.hidePopover();
+          prompt.focus();
+        }
+      }
+    });
+
+    disconnect.addEventListener("click", () => {
+      key = "";
+      connect.hidden = false;
+      disconnect.hidden = true;
+      keyToggle.textContent = "Gateway access";
+      usageCard.hidden = true;
+      emptyHint.textContent = "Connect a gateway key to send a message.";
+      status(keyStatus);
+      clearChat();
+      keyInput.focus();
+    });
+
+    resetBudget.addEventListener("click", async () => {
+      if (!key || resetBudget.disabled || resetControl.hidden) return;
+      setBusy(true);
+      status(keyStatus, "Resetting request budget…");
+      try {
+        showUsage(await request("/usage/reset", key, {}));
+        status(keyStatus, "Request budget reset.");
+      } catch (error) {
+        status(keyStatus, error.message, true);
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    newChat.addEventListener("click", () => {
+      clearChat();
+      prompt.focus();
+    });
+
+    for (const suggestion of suggestions.querySelectorAll("button")) {
+      suggestion.addEventListener("click", () => {
+        prompt.value = suggestion.textContent.trim();
+        if (key) prompt.focus();
+        else keyPanel.showPopover();
+      });
+    }
+
+    prompt.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+      event.preventDefault();
+      chatForm.requestSubmit();
+    });
+
+    chatForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!key || send.disabled) return;
+      const content = prompt.value.trim();
+      if (!content) return;
+
+      const userMessage = { role: "user", content };
+      const nextMessages = [...messages.slice(-14), userMessage];
+      const outputLimit = Number(replyLength.value);
+      const requestMessages = outputLimit === 192 ? [briefInstruction, ...nextMessages] : nextMessages;
+      setBusy(true);
+      status(chatStatus, "Waiting for reply…");
+      try {
+        const response = await request("/v1/chat/completions", key, {
+          messages: requestMessages,
+          max_completion_tokens: outputLimit,
+          stream: false,
+        });
+        const choice = response.choices[0];
+        const reply = choice.message.content;
+        const { total_tokens: tokens, estimated_cost_usd: cost } = response.usage;
+        const usageNote = number.format(tokens) + " tokens · $" + cost + " estimated"
+          + (choice.finish_reason === "length" ? " · Reached the output limit" : "");
+        addMessage("user", content);
+        addMessage("assistant", reply || "The model returned an empty reply.", usageNote);
+        messages = reply ? [...nextMessages, { role: "assistant", content: reply }] : messages;
+        prompt.value = "";
+        status(chatStatus);
+      } catch (error) {
+        status(chatStatus, error.message, true);
+      } finally {
+        try {
+          showUsage(await request("/usage", key));
+          status(keyStatus, "Connected");
+        } catch {
+          status(keyStatus, "Could not refresh key usage.", true);
+        }
+        setBusy(false);
+        prompt.focus();
+      }
+    });
+  </script>
+</body>
+</html>
