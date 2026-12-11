@@ -29,9 +29,9 @@ flowchart TD
 
 ### 1. Cap requests and estimate spend from tokens
 
-In early token cap implementation i did, a short prompt was estimated at 280 input tokens while groq reported 79. I tightened that estimate and switched the quota unit to requests so the cutoff is repeatable in the demo. Two accepted calls can consume one slot each while having different token costs.
+In early token cap implementation i did a short prompt was estimated at 280 input tokens while groq reported 79. I tightened that estimate and switched the quota unit to requests so the cutoff is repeatable in the demo. Two accepted calls can consume one slot each while having different token costs.
 
-I estimate spend by multiplying groq's reported input and output counts by their respective configured rates in env. I store the result as integer nanodollars and display it in USD. The tradeoff is that I can bound how many calls a key makes while the total estimated spend still varies.
+I estimate spend by multiplying groq's reported input and output counts by their respective configured rates in env . i store the result as integer nanodollars and display it in USD. The tradeoff is that i can bound how many calls a key makes while the total estimated spend still varies.
 
 ### 2. Return one response after saving usage
 
@@ -67,7 +67,7 @@ I chose self service key creation for the public demo so reviewers can generate 
 
 ## Decision I am least confident about
 
-I am least confident about whether a request cap was the right choice for this demo, groq errors and token prices estimate as implimenting them made the limit easy to demonstrate.
+I am least confident about whether a request cap was the right choice for this demo, groq errors ,demo based on one model approach and otuput cap i put and token prices estimate as implimenting them made the limit easy to demonstrate .
 
 The downside is that two successful calls can have very different costs and still use one slot each. The gateway uses groq's reported input and output tokens and my configured rates to estimate spend.
 
@@ -76,6 +76,7 @@ If groq times out after generation may have started, the gateway counts the requ
 ## Where it breaks and what I would do with another week
 
 - A crash after reservation can leave a slot pending. I would add reconciliation for stale reservations and record ambiguous provider outcomes so a slot can be reviewed before it is released.
-- A groq outage affects every key. I would measure provider latency, timeouts, and throttling before adding a second provider.
 - Replaying a request after a lost response can generate twice. I would add per-key idempotency so a caller can safely retry the same operation.
-- Published prices and prompt overhead can change. I would version the rates and add a small live check against groq's usage fields.
+- A groq outage affects every key. I would measure provider latency, timeouts, and throttling before adding a second provider.
+- Published prices and prompt overhead can change. I would version the rates and add a small live check against groq usage fields.
+- I will add cashing and multiple provider as chance of things breaking for 2 days time is high if that added

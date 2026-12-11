@@ -11,7 +11,8 @@
     "db:migrate": "prisma migrate deploy",
     "key:create": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/create-key.ts",
     "start": "node --env-file-if-exists=.env --env-file-if-exists=.env.local src/server.ts",
-    "test": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --test",
+    "test": "node --test \"test/*.unit.test.ts\"",
+    "test:integration": "node --test \"test/*.integration.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

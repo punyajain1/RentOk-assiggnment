@@ -131,4 +131,14 @@ Open `http://localhost:3000/` to create a key, send a prompt, and view spend. Sw
 
 For deployment, set `DATABASE_URL`, `GROQ_API_KEY`, and `NODE_ENV=production` in your host’s environment settings. Use `/health` for the health check.
 
+## Tests
+
+Run `npm test` for validation and Groq error handling tests. Run the HTTP integration tests against a local PostgreSQL test database after `npm run build`.
+
+```sh
+TEST_DATABASE_URL='postgresql://postgres:postgres@localhost:5432/rentok_test' npm run test:integration
+```
+
+The integration suite applies the migrations in a temporary schema and drops it after the run. The database user needs permission to create schemas. Both suites stub Groq and run without a provider key.
+
 [Design decisions](DECISIONS.md) · [AI usage log](AI-LOG.md)

@@ -6,7 +6,7 @@ I used codex in this project for design discussion, agrguing with my design aand
 
 ## A mistake I caught
 
-My first idea was to use the token cap for limit for the key , in first try i added the 256 tokens per request and 16 tokens per message on top of the local text count but i noticed that the the estimatte didnt match the actual given by groq then i reduced them to average amount of 10% more of the total input tokens as estimate total input token but the limit which i set is not enough and if i move the token limit it can exceed the limit of free groq limit, then i had to change the approach to the Request based cap per key, also genrating and estimating token count is tough as it can change drastically
+I initially tried a token based cap per key, adding 256 tokens per request and 16 per message but the estimates didnt match groq actual usage then i tried a 10% buffer, but setting a reliable cap was still tricky without risking Groq free tier limits. Since token usage can vary drastically so i switched to a simpler request based cap per key but keep the cost per request calculation based on token per req.
 
 ## A suggestion I overrode
 
