@@ -67,7 +67,7 @@ I chose self service key creation for the public demo so reviewers can generate 
 
 ## Decision I am least confident about
 
-I am least confident about whether a request cap was the right choice for this demo, groq errors ,demo based on one model approach and otuput cap i put and token prices estimate as implimenting them made the limit easy to demonstrate .
+I am least confident about whether a request cap was the right choice for this demo, groq errors and token prices estimate as implimenting them made the limit easy to demonstrate .
 
 The downside is that two successful calls can have very different costs and still use one slot each. The gateway uses groq's reported input and output tokens and my configured rates to estimate spend.
 
